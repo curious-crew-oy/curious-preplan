@@ -23,9 +23,6 @@ Expected scores per rubric item:
 | 4. Design doc / assets | N/A: no UI, schema or API change of our own | FAIL: new button, no Figma | PASS: Figma link and API payload |
 | 5. Status is open | PASS: To Do | PASS: Backlog | PASS: Ready |
 
-CUR-101 can also score 1/5 if the agent reads the new search index as a schema change
-without a schema diff. Either way it stays under the threshold of 3.
-
 ## Format
 
 Jira fields go in YAML frontmatter, the ticket text in Markdown sections below it.
