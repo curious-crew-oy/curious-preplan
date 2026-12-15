@@ -42,6 +42,35 @@ It needs a Jira MCP server configured in Claude Code (the skill calls
 /curious-preplan CUR-123 --force   # skip the quality gate, still show the score
 ```
 
+## Local variant: tickets from the repository
+
+`skills/curious-preplan-local` is the same gate, but it reads the ticket from a
+`tickets/` folder in the repository instead of Jira, so you can try it without a Jira
+connection. Jira is still available with `--jira`.
+
+The [`tickets/`](tickets/) folder has three example tickets written to land at
+different scores: a sticky note (2/5), a fair ticket with a gap (4/5) and a ready
+ticket (5/5). See [`tickets/README.md`](tickets/README.md) for the expected scores
+and the file format.
+
+Try it in this repository:
+
+```bash
+mkdir -p .claude/skills && cp -r skills/curious-preplan-local .claude/skills/
+claude
+```
+
+```
+/curious-preplan-local CUR-101    # pushes back, asks clarifying questions
+/curious-preplan-local CUR-102    # passes at 4/5, missing design carried into the packet
+/curious-preplan-local CUR-103    # straight to the Preplan Packet
+/curious-preplan-local tickets/CUR-103.md --save
+/curious-preplan-local CUR-123 --jira     # load from Jira instead
+```
+
+In your own project, add a `tickets/` folder at the repository root, or point the
+skill at another folder with `--tickets <dir>`.
+
 ## Adapt it
 
 The skill assumes our conventions: `CUR-` ticket keys and a `CUR-XXXX_short-description`
