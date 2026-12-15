@@ -18,9 +18,10 @@ allowed-tools:
   - mcp__jira__getJiraIssue
 ---
 
-This is the local variant of `curious-preplan`. Steps 3 to 8 follow the original skill;
-what changes is where the ticket comes from. By default the ticket is a Markdown file
-in the `tickets/` folder of the repository. Jira is used only with `--jira`.
+This is the local variant of `curious-preplan`. By default the ticket is a Markdown file
+in the `tickets/` folder of the repository; Jira is used only with `--jira`. Steps 3 to 8
+are the same as in `curious-preplan`, with small changes for ticket files, and are
+written out in full below: this file is all you need.
 
 ## Step 1: Parse the invocation
 
@@ -38,17 +39,22 @@ Check for flags in the invocation:
 
 ### 2.1 Find the tickets folder
 
-Use the first of these that exists:
-1. the folder given with `--tickets`
-2. `tickets/` in the current directory
-3. `tickets/` at the repository root: `$(git rev-parse --show-toplevel)/tickets`
+If a path to a ticket file was given, the tickets folder is the folder that file is in;
+go to 2.2.
 
-If none exists, stop: "No tickets/ folder found. Create one (see tickets/README.md in the
+If `--tickets <dir>` was given, use that folder. If it does not exist, stop:
+"[dir] does not exist."
+
+Otherwise use the first of these that exists:
+1. `tickets/` in the current directory
+2. `tickets/` at the repository root: `$(git rev-parse --show-toplevel)/tickets`
+
+If neither exists, stop: "No tickets/ folder found. Create one (see tickets/README.md in the
 curious-preplan repo for the format), pass `--tickets <dir>`, or use `--jira`."
 
 ### 2.2 Find the ticket file
 
-- If a path was given, read that file.
+- If a path was given, read that file. If it does not exist, stop: "[path] not found."
 - If a key was given, Glob for `<key>.md` and `<key>_*.md` in the tickets folder.
   Match the key exactly: `CUR-10` must not match `CUR-101.md`.
 - If neither was given, list the ticket files in the folder (every `*.md` except
@@ -98,12 +104,17 @@ or criteria written in the description or comments), status, attachments, links
 section, such as `API contract` or `Out of scope`, as part of the ticket.
 
 Map the file to the same fields the Jira variant uses, so Steps 3 to 8 work unchanged:
-- `links` entries are the Jira issue links. A link to another ticket key counts as a
-  linked ticket; check whether `tickets/<that key>.md` exists and, if it does, read its
-  status from there rather than trusting the link's `status` field.
-- An attachment that is a relative path counts as evidence only if the file exists
-  (relative to the ticket file). A bare file name with a description, such as
-  `screenshot.png (error state)`, counts as a listed attachment.
+- `links` entries are the Jira issue links. A link whose `target` starts with a ticket
+  key (`CUR-\d+`) counts as a linked ticket. Look for that ticket in the tickets folder
+  the same way as in 2.2 (`<key>.md` or `<key>_*.md`):
+  - if the file exists, read the status from it rather than trusting the link's `status`;
+  - if it does not, use the link's `owner` and `status`, and add "(not verified: no
+    ticket file)" after them in `Dependencies`.
+  Ticket keys mentioned elsewhere, such as in `Out of scope`, are not dependencies.
+- An attachment that contains a `/`, such as `assets/error-state.png`, is a path relative
+  to the tickets folder: it counts as evidence only if the file exists. A bare file name,
+  with or without a description, such as `screenshot.png (error state)`, counts as a
+  listed attachment, as in Jira.
 - A missing section means the information is missing, not that it is fine. A missing
   `Acceptance criteria` section is scored as no criteria unless the description has some.
 
@@ -139,7 +150,7 @@ Evaluate all 5 items. Show score and a one-line rationale for each.
 
 1. Acceptance criteria   [PASS/FAIL] — [rationale]
 2. Bounded scope         [PASS/FAIL] — [rationale]
-3. Dependencies named    [PASS/N/A]  — [rationale]
+3. Dependencies named    [PASS/FAIL/N/A] — [rationale]
 4. Design doc / assets   [PASS/FAIL/N/A] — [rationale]
 5. Status is open        [PASS/FAIL] — [rationale]
 
@@ -173,6 +184,9 @@ Determine ticket type from title + description, then check:
 - Schema / DB change detected → PASS if migration script, schema diff, or ERD is linked.
 - New API contract detected → PASS if payload example or OpenAPI/contract doc is linked.
 - None of the above → N/A (counts as PASS).
+
+Only changes this ticket makes count. A change another team delivers as a dependency (for
+example "a new index from the data team") is scored under item 3, not here.
 Check: (1) "is documented by" links (`links` in the ticket file, or Jira issue links with
 `--jira`), (2) URLs in description and other sections, (3) attachments list.
 
@@ -213,10 +227,10 @@ After each answer, re-score the failing items. Update and re-show the score bloc
 **After 3 rounds without reaching score ≥ 3**, use AskUserQuestion:
 "Still at X/5 after 3 rounds. How do you want to proceed?"
 - A) Generate a partial plan with gaps flagged (I'll fill them in during implementation)
-- B) Stop — I'll update the ticket and re-run `/curious-preplan CUR-XXXX`
+- B) Stop — I'll update the ticket and re-run `/curious-preplan-local CUR-XXXX`
 
 If A → proceed to Step 5.
-If B → "Run `/curious-preplan CUR-XXXX` again once the ticket is updated." Stop.
+If B → "Run `/curious-preplan-local CUR-XXXX` again once the ticket is updated." Stop.
 
 ## Step 5: Partial plan (gap-flagged)
 
@@ -251,7 +265,8 @@ From the ticket content, identify:
 - What feature area / domain is this touching? (auth, billing, routing, etc.)
 - Are there keywords, endpoint names, or component names mentioned in the ticket?
 
-Then search for the most relevant files:
+Then search for the most relevant files. Leave out the tickets folder and the skill's own
+files: a match in a ticket or in SKILL.md is not codebase context.
 ```bash
 # Search for mentioned terms, file names, or route patterns from the ticket
 # Use Grep for keyword matches, Glob for file patterns
@@ -339,7 +354,8 @@ Field guidance:
 - `Evidence` should stay short and factual. Do not dump the full ticket.
 - `Codebase Context` should include 1-5 bullets max. If nothing relevant is found, use the fallback line from the template.
 - `Suggested Approach` should describe a likely path, not a full task breakdown.
-- `Gaps` must include every unresolved issue carried forward from partial-plan mode.
+- `Gaps` must include every unresolved issue carried forward from partial-plan mode, and
+  every rubric item scored FAIL, also when the ticket passed the gate with a score of 3 or 4.
 - `Planner Notes` should always be present so downstream planner skills know this is the canonical packet format.
 
 If `--save` was set, write the output to `TASK.md`:
